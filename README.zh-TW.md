@@ -1,59 +1,65 @@
 # agent-worktree
 
-預設語言：繁體中文 | [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
+[简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [English](README.md) · [日本語](README.ja.md) · [Русский](README.ru.md)
 
-`agent-worktree` 是一個以文件與規格先行為起點、現已進入早期實作階段的開源專案，目標是把編碼代理的高品質工作流沉澱成一個 `git worktree` 原生的編排層。
+每個修正方案各用一個 Git 分支和工作樹。`agent-worktree` 將每個方案記為一次嘗試（attempt），方便你從同一筆提交出發，用同一組測試比較結果。
 
-## 專案定位
+## 建置與環境檢查
 
-它不是要取代 `Claude Code`、`Codex CLI`、`Gemini CLI` 或 `OpenCode`，而是為這些工具以及其他同類 CLI 提供一套更清晰的：
+準備 Git、Node.js 20+ 和 npm，在本儲存庫的根目錄建置這個私有套件。`doctor` 會列出本機偵測到的工具。
 
-- 隔離執行方式
-- 品質驗證方式
-- 結果選擇方式
-- 會話交接方式
+```sh
+npm ci
+npm run build
+node dist/cli/index.js doctor --json
+```
 
-## 設計原則
+## 在獨立工作樹中試做
 
-- `Worktree-native`
-- `Verification-first`
-- `Adaptive`
-- `Tool-friendly`
-- `Docs-first`
+請先確認 `HEAD` 指向有效的提交。以下指令會從該提交建立分支和工作樹，尚未提交的修改會留在原目錄。這一步不會啟動代理程式。
 
-## 一等支持目標
+```sh
+node dist/cli/index.js attempt create --task-id fix-parser --json
+node dist/cli/index.js attempt list --json
+git worktree list
+```
 
-- Claude Code
-- Codex CLI
-- Gemini CLI
-- OpenCode
+從建立結果中找出 `data.attempt.attemptId` 和 `worktreePath`，對照 Git 清單核對路徑，確認 `status` 為 `created`。進入新工作樹執行代理程式與測試。沿用相同的任務 ID 再建立一次，即可試做另一個方案。
 
-實驗相容目標：
+預設會在 `~/.local/share/agent-worktree` 下以 `attempts/` 存放資訊清單，以 `worktrees/` 存放工作樹。若要分開管理，可將 `AGENT_WORKTREE_STATE_ROOT` 設為儲存庫外的目錄，後續指令請沿用此設定。
 
-- OpenClaw
-- 其他可適配的編碼代理 CLI
+回到原儲存庫，將 `ATTEMPT_ID` 換成傳回的嘗試 ID。移除工作樹前，請先儲存要保留的內容。
 
-## 當前階段
+```sh
+node dist/cli/index.js attempt cleanup --attempt-id ATTEMPT_ID --json
+node dist/cli/index.js attempt list --json
+```
 
-目前倉庫已進入「早期實作」階段，當前重點包括：
+檢查 `data.cleanup.outcome`。分支與資訊清單會保留，列表中仍可看到狀態為 `cleaned` 的紀錄。若清單已有工作階段紀錄，可能無法清理。若列出嘗試時出現 `VALIDATION_ERROR`，請檢查資訊清單是否遺失或格式有誤。
 
-- Node/TypeScript 核心腳手架
-- config 與 runtime manifest 契約
-- 機器可讀 CLI 行為
-- 極薄的 worktree lifecycle 切片
-- 唯讀的相容性診斷命令 `doctor`、`compat probe <tool>` 與 `compat smoke <tool>`
+## 公開指令與相容範圍
 
-目前倉庫已形成一個極薄的 Phase 4 public compatibility baseline：`compat smoke codex-cli` 提供了第一個 Tier 1 runtime 的有界、公開、端到端相容性檢查點，而 `doctor` 與 `compat probe` 讓其餘 Tier 1 runtime 繼續停留在明確的 descriptor-only 邊界內。
+第 4 階段公開了相容性診斷及上述三個管理嘗試的指令。Tier 1 代表優先支援的目標。
 
-目前公開基線仍然很窄：`doctor`、`compat list/show/probe/smoke`，以及 `attempt create/list/cleanup` 是主要 public surface。
-這個 P4 收口只代表相容性承諾，不代表 general execution 或 lifecycle 承諾。更深的 `codex-cli` execution，以及目前 internal-only 的 verification、selection、promotion/handoff composition、runtime-state/control-plane composition、grouped finalization reporting 與 bounded-parallelism Phase 6 prep 仍屬於內部實作，不應解讀為公開 lifecycle 能力；這條內部鏈路目前已經推進到 `spawn-budget`、budget-aware `spawn-candidate`、spawn batch planning、spawn batch item projection、bounded spawn batch apply convenience seam、bounded spawn batch headless-apply-items projection seam、bounded spawn batch headless-apply convenience seam、headless wait/close request projection seams，以及目前透過 `spawn-headless wait/close target-apply batches` 收口的 headless batch bridge。
-其他 runtime 仍維持 descriptor-only。`resume`、MCP transport execution、public execution 命令、public wait/close/spawn 命令，以及 public manifest-backed execution 或 session-lifecycle 語義仍然延後；env-gated Vitest smoke harness 仍是更窄的相容性檢查，而不是預設驗證路徑。即使 runtime manifest 中出現內部 `session` block，它也仍只是非公開中繼資料，不是 attach/resume 或 lifecycle control truth。`codex-cli` 的 executable probing、`--profile` 傳遞、relay-compatible env overlay 也都維持 internal-only；`sourceKind` 與可選的 `parentAttemptId` 仍只是審計中繼資料，不代表公開 delegated runtime 或 session lifecycle 語義。
-更複雜的 runtime adapter、verification ranking 與高階編排能力仍然延後。
+| 指令 | 判讀方式 |
+| --- | --- |
+| `compat list`, `compat show codex-cli` | 工具目錄使用 `tier`，診斷與嘗試紀錄使用 `supportTier`。 |
+| `compat probe codex-cli` | 只有 Codex CLI 會探測執行檔。Claude Code、Gemini CLI 與 OpenCode 僅提供介面卡的描述資料。 |
+| `compat smoke codex-cli` | 必須設定 `RUN_CODEX_SMOKE=1` 才會實際呼叫 Codex。未啟用時，即使 `ok` 為真，`smokeStatus` 仍會是 `skipped`。 |
+
+OpenClaw 與通用介面卡仍在實驗階段。以下預留指令會傳回 `NOT_IMPLEMENTED`。
+
+`init` · `attempt attach` · `attempt stop` · `attempt checkpoint` · `attempt merge`
+
+## 設計與限制
+
+專案先訂定公開規格。簡單任務可只試一個方案，複雜任務則希望透過可重複的檢查比較多個獨立方案。代管平台、自製程式開發代理與通用編排框架均不在範圍內。
+
+第 5 階段的驗證、篩選與交接功能僅供內部使用。第 6 階段仍在為限制並行數量做準備。公開介面尚未支援執行任務、MCP 傳輸、衍生、等待、關閉或恢復工作階段。資訊清單可在執行前寫入，`sourceKind` 與選填的 `parentAttemptId` 供追溯來源。
 
 ## Start Here
 
-已提交文件的規範入口順序是：[SPEC.md](SPEC.md) -> [README.md](README.md) -> [docs/index.md](docs/index.md)。
-[AGENTS.md](AGENTS.md) 用作倉庫級執行規則與邊界補充，不取代已提交的 spec/doc 文件集。
+請依序參閱規格、英文 README 與文件索引。AGENTS.md 補充儲存庫協作規則。
 
 - [SPEC.md](SPEC.md)
 - [README.md](README.md)
@@ -69,33 +75,6 @@
 - [docs/compat/tooling-matrix.md](docs/compat/tooling-matrix.md)
 - [docs/research/vision-synthesis.md](docs/research/vision-synthesis.md)
 
-## 公開與私有文件
+[指令規格](docs/specs/cli.md) · [執行資訊清單](docs/specs/runtime-manifest.md) · [參與貢獻](CONTRIBUTING.md)
 
-公開倉庫只保留：
-
-- 去敏後的共享規則
-- 相容文件
-- 規格文件
-- RFC / ADR / 路線圖
-
-本地忽略內容保留：
-
-- 原始研究
-- 會話轉錄
-- 機器相關設定
-- 當前視窗交接記錄
-
-目前顯眼但不入 Git 的交接檔案是：
-
-- `PROJECT_STATUS.local.md`
-- `CODING_PHASE_PROMPT.local.md`
-
-這些 `*.local.md` 檔案只作為 operational overlay 使用，不能覆蓋已提交文件中的 canonical truth。
-
-## 長期方向
-
-未來專案應同時支援：
-
-- 輕量單路高品質模式
-- 多路隔離探索模式
-- 更進階的分階段評估與成果融合模式
+對話紀錄、本機設定與交接檔案（`*.local.md`）請勿提交。專案尚未選定授權條款。

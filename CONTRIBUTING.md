@@ -23,6 +23,27 @@ Avoid widening the public surface unless the relevant contract docs are updated 
 4. Update public docs in the same PR as any behavior or contract change, and keep internal-only boundary notes aligned when maintainer-facing guidance changes.
 5. Keep local-only research, transcripts, and scratch work out of Git.
 
+## Build and verify
+
+Use Git, Node.js 20 or newer and npm from the checkout root. Leave `RUN_CODEX_SMOKE` unset for routine checks.
+
+```sh
+npm ci
+npm run typecheck
+npm test
+npm run build
+node dist/cli/index.js compat list --json
+```
+
+Choose the checks that exercise your change and record results and any skipped checks in the PR.
+
+| Area | Start here | Review before opening a PR |
+| --- | --- | --- |
+| CLI | [Command definitions](src/cli/index.ts), [serializers](src/cli/public-serialize.ts), [CLI tests](tests/cli) | Compare success and error envelopes with the [CLI spec](docs/specs/cli.md). Check that internal fields stay private. |
+| Attempts | [Worktree logic](src/worktree), [manifest code](src/manifest), [worktree tests](tests/worktree) | Test creation and cleanup in a disposable repository. Verify the branch and audit manifest survive cleanup and unsafe paths are rejected. |
+| Compatibility | [Adapters](src/adapters), [compatibility tests](tests/compat) | Distinguish catalog entries, executable probes and live checks in the [matrix](docs/compat/tooling-matrix.md). |
+| Documentation | [Navigation tests](tests/docs) | Run `npm test -- tests/docs`. Preserve the exact Start Here and Key References headings and list order. Check all five language links manually because the test currently covers four READMEs. |
+
 ## RFC vs ADR vs Normal Docs
 
 - Normal docs update:

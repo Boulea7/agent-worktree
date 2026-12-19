@@ -1,59 +1,65 @@
 # agent-worktree
 
-既定言語: 日本語 | [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
+[简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [English](README.md) · [日本語](README.ja.md) · [Русский](README.ru.md)
 
-`agent-worktree` は、コーディングエージェントの高品質な実行フローを `git worktree` ネイティブなオーケストレーション層として整理するための、ドキュメント先行から始まり、現在は初期実装段階に入った OSS プロジェクトです。
+修正案ごとに Git のブランチと作業ツリーを分けます。`agent-worktree` は一つの案を一回の試行（attempt）として記録します。同じコミットから複数の案を試し、同じテストで結果を比較できます。
 
-## このプロジェクトの役割
+## ビルドと環境の確認
 
-このプロジェクトは `Claude Code`、`Codex CLI`、`Gemini CLI`、`OpenCode` を置き換えるものではありません。代わりに、それらのツールや他の CLI エージェントに対して、次のような共通基盤を与えることを目指します。
+Git、Node.js 20 以上、npm を用意し、このリポジトリのルートで非公開パッケージをビルドします。`doctor` でローカル環境にあるツールを確認できます。
 
-- 分離された実行
-- 検証中心の品質管理
-- 結果選択と比較
-- セッション引き継ぎ
+```sh
+npm ci
+npm run build
+node dist/cli/index.js doctor --json
+```
 
-## 設計原則
+## 作業ツリーを分けて試す
 
-- `Worktree-native`
-- `Verification-first`
-- `Adaptive`
-- `Tool-friendly`
-- `Docs-first`
+`HEAD` が有効なコミットを指していることを確認します。次のコマンドはそのコミットからブランチと作業ツリーを作成します。未コミットの変更は元のディレクトリに残ります。エージェントは起動しません。
 
-## Tier 1 対象
+```sh
+node dist/cli/index.js attempt create --task-id fix-parser --json
+node dist/cli/index.js attempt list --json
+git worktree list
+```
 
-- Claude Code
-- Codex CLI
-- Gemini CLI
-- OpenCode
+作成結果の `data.attempt.attemptId` と `worktreePath` を確認します。パスが Git の一覧と一致し、`status` が `created` であれば、新しい作業ツリーでエージェントやテストを実行できます。同じタスク ID でもう一度作成すると別案を試せます。
 
-実験対象:
+既定では `~/.local/share/agent-worktree` の `attempts/` にマニフェスト、`worktrees/` に作業ツリーを保存します。保存先を分けるには `AGENT_WORKTREE_STATE_ROOT` にリポジトリ外のディレクトリを指定し、以降の操作でも同じ設定を使います。
 
-- OpenClaw
-- 汎用アダプタで扱えるその他の CLI
+元のディレクトリに戻り、`ATTEMPT_ID` を取得した試行 ID に置き換えます。作業ツリーを削除する前に必要な変更を保存してください。
 
-## 現在の段階
+```sh
+node dist/cli/index.js attempt cleanup --attempt-id ATTEMPT_ID --json
+node dist/cli/index.js attempt list --json
+```
 
-現在のリポジトリは初期実装フェーズに入っており、主な重点は次のとおりです。
+`data.cleanup.outcome` を確認します。ブランチとマニフェストは残り、一覧には `cleaned` と表示されます。セッションの記録があると削除できない場合があります。一覧の取得時に `VALIDATION_ERROR` が出たら、マニフェストの欠落や形式の誤りを確認してください。
 
-- Node/TypeScript のコアスキャフォールド
-- config と runtime manifest の契約
-- 機械可読な CLI 振る舞い
-- ごく薄い worktree lifecycle スライス
-- 読み取り専用の互換性診断コマンド `doctor`、`compat probe <tool>`、`compat smoke <tool>`
+## 公開コマンドと互換性
 
-現在のリポジトリには、ごく薄い Phase 4 public compatibility baseline があります。`compat smoke codex-cli` は Tier 1 runtime に対する最初の bounded で public な互換性チェックポイントであり、`doctor` と `compat probe` は他の Tier 1 runtime を明示的な descriptor-only 境界に留めています。
+フェーズ 4 で利用できるのは互換性診断と上記の三つの試行管理コマンドです。Tier 1 は優先的に対応する対象を示します。
 
-現在の公開ベースラインはまだ狭く、主な public surface は `doctor`、`compat list/show/probe/smoke`、`attempt create/list/cleanup` に限られます。
-この P4 closeout は compatibility promise だけを意味し、general execution や lifecycle promise を意味しません。より深い `codex-cli` execution、そして current internal-only の verification、selection、promotion/handoff composition、runtime-state/control-plane composition、grouped finalization reporting、bounded-parallelism Phase 6 prep は今も internal-only 実装であり、公開 lifecycle 機能として解釈すべきではありません。この内部チェーンは現在、`spawn-budget`、budget-aware `spawn-candidate`、spawn batch planning、spawn batch item projection、bounded spawn batch apply convenience seam、bounded spawn batch headless-apply-items projection seam、bounded spawn batch headless-apply convenience seam、headless wait/close request projection seams、そして `spawn-headless wait/close target-apply batches` までつながる current headless batch bridge まで進んでいます。
-他の runtime は引き続き descriptor-only です。`resume`、MCP transport execution、public execution commands、public wait/close/spawn commands、そして public manifest-backed execution または session-lifecycle semantics はまだ deferred のままで、env-gated Vitest smoke harness もより狭い互換性チェックであり、既定の検証経路ではありません。runtime manifest に内部 `session` block が現れても、それは依然として非公開メタデータであり、attach/resume や lifecycle control truth ではありません。`codex-cli` の executable probing、`--profile` の受け渡し、relay-compatible env overlay も internal-only のままであり、`sourceKind` と任意の `parentAttemptId` も監査用メタデータに留まり、公開 delegated runtime や session lifecycle の意味を持ちません。
-より高度な runtime adapter、verification ranking、複雑なオーケストレーション機能はまだ先送りです。
+| コマンド | 結果の読み方 |
+| --- | --- |
+| `compat list`, `compat show codex-cli` | カタログでは `tier`、診断と試行の記録では `supportTier` を使います。 |
+| `compat probe codex-cli` | 実行ファイルを調べるのは Codex CLI のみです。Claude Code、Gemini CLI、OpenCode ではアダプターの定義情報だけを返します。 |
+| `compat smoke codex-cli` | Codex を実際に呼び出すには `RUN_CODEX_SMOKE=1` が必要です。無効時は `ok` が真でも `smokeStatus` は `skipped` です。 |
+
+OpenClaw と汎用アダプターは実験段階です。以下の予約済みコマンドは `NOT_IMPLEMENTED` を返します。
+
+`init` · `attempt attach` · `attempt stop` · `attempt checkpoint` · `attempt merge`
+
+## 設計と制約
+
+まず公開仕様を定め、簡単な作業は一回の試行で済ませ、必要に応じて複数の案を再現可能な検証で比較する方針です。ホスティングサービス、独自のコーディングエージェント、汎用のオーケストレーション基盤は対象外です。
+
+フェーズ 5 の検証・選択・引き継ぎは内部機能です。フェーズ 6 の並列数を制限した実行は準備段階です。公開 API ではタスク実行、MCP 通信、セッションの生成・待機・終了・再開は未対応です。マニフェストは実行前にも作成され、`sourceKind` と任意の `parentAttemptId` は試行の由来を記録します。
 
 ## Start Here
 
-コミット済みドキュメントの規範的な入口順は [SPEC.md](SPEC.md) -> [README.md](README.md) -> [docs/index.md](docs/index.md) です。
-[AGENTS.md](AGENTS.md) はリポジトリ固有の実行ルールと境界補助であり、コミット済み spec/doc セットの代替ではありません。
+仕様、英語版 README、ドキュメント索引の順にお読みください。AGENTS.md はリポジトリの作業規則を補足します。
 
 - [SPEC.md](SPEC.md)
 - [README.md](README.md)
@@ -69,35 +75,6 @@
 - [docs/compat/tooling-matrix.md](docs/compat/tooling-matrix.md)
 - [docs/research/vision-synthesis.md](docs/research/vision-synthesis.md)
 
-## 公開文書とローカル文書
+[CLI 仕様](docs/specs/cli.md) · [マニフェスト](docs/specs/runtime-manifest.md) · [開発への参加](CONTRIBUTING.md)
 
-公開リポジトリには以下のみを置きます。
-
-- 共有可能で秘匿情報を含まないルール
-- 互換性ドキュメント
-- 仕様書
-- RFC / ADR / ロードマップ
-
-ローカル限定で保持するもの:
-
-- 生の調査メモ
-- 会話ログ
-- マシン依存設定
-- セッション引き継ぎノート
-
-目立つローカル専用ファイル:
-
-- `PROJECT_STATUS.local.md`
-- `CODING_PHASE_PROMPT.local.md`
-
-これらの `*.local.md` ファイルは operational overlay のためだけに使い、コミット済みドキュメントの canonical truth を上書きしてはいけません。
-
-## 長期方向
-
-将来的には、複雑なタスクだけでなく、比較的単純でも品質を重視したタスクにも対応できるべきです。
-
-そのため、最終的には次のような複数モードを想定しています。
-
-- 軽量な単一路線モード
-- 並列分離探索モード
-- 段階評価と結果統合モード
+会話ログ、ローカル設定、引き継ぎファイル（`*.local.md`）はコミットしないでください。ライセンスは未定です。
