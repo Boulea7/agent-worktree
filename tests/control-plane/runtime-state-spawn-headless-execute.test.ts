@@ -427,7 +427,10 @@ describe("control-plane runtime-state spawn-headless-execute helpers", () => {
         invokeSpawn,
         executeHeadless
       } as const)
-    ).rejects.toThrow("bridge failed");
+    ).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      message: "Execution session spawn headless apply requires execution to be an object."
+    });
     expect(invokeSpawn).not.toHaveBeenCalled();
     expect(executeHeadless).not.toHaveBeenCalled();
   });

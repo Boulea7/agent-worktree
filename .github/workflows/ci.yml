@@ -27,5 +27,6 @@ jobs:
       # Use the public npm registry for tarballs pinned to the mirror in the lockfile.
       - run: npm ci --ignore-scripts --no-audit --no-fund --replace-registry-host=always
       - run: npm run typecheck
-      - name: Test public contracts and worktree lifecycle
-        run: npm test -- --maxWorkers=2 --minWorkers=1 tests/cli tests/config tests/manifest tests/compat tests/worktree tests/docs
+      - run: npm run build
+      - name: Run the offline test suite
+        run: npm test -- --maxWorkers=2 --minWorkers=1
