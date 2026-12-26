@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Use the public npm registry for tarballs pinned to the mirror in the lockfile.
+      - run: npm ci --ignore-scripts --no-audit --no-fund --replace-registry-host=always
+      - run: npm run typecheck
+      - name: Test public contracts and worktree lifecycle
+        run: npm test -- --maxWorkers=2 --minWorkers=1 tests/cli tests/config tests/manifest tests/compat tests/worktree tests/docs
