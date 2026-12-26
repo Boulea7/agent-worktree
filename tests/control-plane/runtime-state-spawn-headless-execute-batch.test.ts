@@ -606,7 +606,10 @@ describe("control-plane runtime-state spawn-headless-execute-batch helpers", () 
           });
         }
       })
-    ).rejects.toThrow("bridge failed");
+    ).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      message: "Execution session spawn headless apply requires execution to be an object."
+    });
     expect(invokedSessionIds).toEqual(["thr_parent_1"]);
     expect(invokedAttemptIds).toEqual(["att_child_1"]);
   });
